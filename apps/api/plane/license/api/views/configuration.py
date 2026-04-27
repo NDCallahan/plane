@@ -41,18 +41,21 @@ class InstanceConfigurationEndpoint(BaseAPIView):
     @invalidate_cache(path="/api/instances/configurations/", user=False)
     @invalidate_cache(path="/api/instances/", user=False)
     def patch(self, request):
-        configurations = InstanceConfiguration.objects.filter(key__in=request.data.keys())
-
-        bulk_configurations = []
-        for configuration in configurations:
-            value = request.data.get(configuration.key, configuration.value)
-            if configuration.is_encrypted:
-                configuration.value = encrypt_data(value)
+        configurations = []
+        
+        for key, value in request.data.items():
+            obj, _ = InstanceConfiguration.objects.get_or_create(
+                key=key,
+                defaults={"category": "AUTHENTICATION", "is_encrypted": False}
+            )
+            
+            if obj.is_encrypted:
+                obj.value = encrypt_data(value)
             else:
-                configuration.value = value
-            bulk_configurations.append(configuration)
-
-        InstanceConfiguration.objects.bulk_update(bulk_configurations, ["value"], batch_size=100)
+                obj.value = value
+            
+            obj.save()
+            configurations.append(obj)
 
         serializer = InstanceConfigurationSerializer(configurations, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
